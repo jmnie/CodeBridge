@@ -117,18 +117,20 @@ def pack_project_code(root_dir, output_file, delta_files=None):
     """打包文件内容 (全量或增量)"""
     config = load_config()
     allowed_exts = set(config.get("allowed_exts", []))
-    
+
     # 2. 获取匹配器 (优先 .agentignore)
     spec = get_path_spec(root_dir, config.get("default_exclude", []))
-    
+
     print(f"正在生成打包文件: {output_file}...")
-    
+
+    file_count = 0
+
     with open(output_file, 'w', encoding='utf-8') as f:
         # 1. 目录树
         print("正在生成目录结构...")
         dir_tree = build_dir_tree(root_dir, spec, allowed_exts, target_files=delta_files)
         f.write(f"//DIR_TREE_START\n{json.dumps(dir_tree, indent=2, ensure_ascii=False)}\n//DIR_TREE_END\n\n")
-        
+
         # 2. 文件内容
         print("正在打包文件内容...")
         for root, dirs, files in os.walk(root_dir):
@@ -136,10 +138,10 @@ def pack_project_code(root_dir, output_file, delta_files=None):
             if rel_root == ".": rel_root = ""
 
             dirs[:] = [d for d in dirs if not spec.match_file(os.path.join(rel_root, d))]
-            
+
             for file in files:
                 rel_path = os.path.join(rel_root, file).replace('\\', '/')
-                
+
                 # 确定是否需要包含该文件
                 should_include = False
                 if delta_files is not None:
@@ -149,7 +151,7 @@ def pack_project_code(root_dir, output_file, delta_files=None):
                     ext = os.path.splitext(file)[1].lower()
                     if ext in allowed_exts and not spec.match_file(rel_path):
                         should_include = True
-                
+
                 if should_include:
                     full_path = os.path.join(root, file)
                     try:
@@ -157,8 +159,11 @@ def pack_project_code(root_dir, output_file, delta_files=None):
                         f.write(f"--- START OF FILE: {rel_path} ---\n")
                         f.write(content)
                         f.write(f"\n--- END OF FILE: {rel_path} ---\n\n")
+                        file_count += 1
                     except Exception as e:
                         print(f"跳过文件 {rel_path}: {e}")
+
+    print(f"共打包 {file_count} 个文件")
 
 def apply_ai_changes(root_dir, ai_res_file, force=False):
     """解析并安全应用 AI 修改"""
